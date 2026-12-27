@@ -149,6 +149,28 @@ void manage_window(xcb_window_t window, xcb_get_window_attributes_cookie_t cooki
         goto out;
     }
 
+    /* Desktop windows (like pcmanfm-qt --desktop) are not managed, so
+     * map them, keep them below everything else, and leave them alone. */
+    xcb_get_property_cookie_t dt_cookie = xcb_get_property(conn, false, window,
+        A__NET_WM_WINDOW_TYPE, XCB_GET_PROPERTY_TYPE_ANY, 0, UINT32_MAX);
+
+    xcb_get_property_reply_t *dt_reply = xcb_get_property_reply(conn, dt_cookie, NULL);
+
+    bool is_desktop = dt_reply != NULL &&
+        xcb_reply_contains_atom(dt_reply, A__NET_WM_WINDOW_TYPE_DESKTOP);
+
+    FREE(dt_reply);
+
+    if (is_desktop) {
+        DLOG("This window is of type desktop, not managing it\n");
+        uint32_t below = XCB_STACK_MODE_BELOW;
+
+        xcb_configure_window(conn, window, XCB_CONFIG_WINDOW_STACK_MODE, &below);
+        xcb_map_window(conn, window);
+        xcb_discard_reply(conn, geomc.sequence);
+        goto out;
+    }
+
     /* Get the initial geometry (position, size, …) */
     if ((geom = xcb_get_geometry_reply(conn, geomc, 0)) == NULL) {
         DLOG("could not get geometry\n");
